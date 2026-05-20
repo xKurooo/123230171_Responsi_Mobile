@@ -1,17 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'models/cart_item_model.dart';
+import 'models/favorite_anime_model.dart';
 import 'services/auth_service.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Initialize Hive
   await Hive.initFlutter();
-  Hive.registerAdapter(CartItemAdapter());
+  Hive.registerAdapter(FavoriteAnimeAdapter());
 
   runApp(const MyApp());
 }
@@ -22,7 +20,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'ShopEase',
+      title: 'Keripikroll',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
@@ -42,7 +40,6 @@ class MyApp extends StatelessWidget {
   }
 }
 
-/// Checks session and routes to correct screen
 class SplashRouter extends StatefulWidget {
   const SplashRouter({super.key});
 
@@ -84,14 +81,14 @@ class _SplashRouterState extends State<SplashRouter> {
                 borderRadius: BorderRadius.circular(22),
               ),
               child: const Icon(
-                Icons.shopping_bag_rounded,
+                Icons.play_circle_fill_rounded,
                 color: Colors.white,
                 size: 42,
               ),
             ),
             const SizedBox(height: 20),
             Text(
-              'ShopEase',
+              'Keripikroll',
               style: GoogleFonts.poppins(
                 fontSize: 28,
                 fontWeight: FontWeight.bold,

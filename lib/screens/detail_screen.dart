@@ -1,270 +1,340 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../models/product_model.dart';
-import '../models/cart_item_model.dart';
-import '../services/cart_service.dart';
+import '../models/anime_model.dart';
+import '../services/api_service.dart';
+import '../services/favorite_service.dart';
 
 class DetailScreen extends StatefulWidget {
-  final Product product;
-  final String username;
+  final String animeId;
 
-  const DetailScreen({
-    super.key,
-    required this.product,
-    required this.username,
-  });
+  const DetailScreen({super.key, required this.animeId});
 
   @override
   State<DetailScreen> createState() => _DetailScreenState();
 }
 
 class _DetailScreenState extends State<DetailScreen> {
-  int _quantity = 1;
-  int _currentImageIndex = 0;
+  Anime? _anime;
+  bool _isLoading = true;
+  bool _isFavorite = false;
+  String? _error;
 
-  void _incrementQty() {
-    if (_quantity < widget.product.stock) {
-      setState(() => _quantity++);
+  @override
+  void initState() {
+    super.initState();
+    _loadDetail();
+  }
+
+  Future<void> _loadDetail() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final anime = await ApiService.fetchAnimeDetail(widget.animeId);
+      final isFavorite = await FavoriteService.isFavorite(widget.animeId);
+      if (!mounted) return;
+      setState(() {
+        _anime = anime;
+        _isFavorite = isFavorite;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
     }
   }
 
-  void _decrementQty() {
-    if (_quantity > 1) {
-      setState(() => _quantity--);
+  Future<void> _toggleFavorite() async {
+    final anime = _anime;
+    if (anime == null) return;
+
+    if (_isFavorite) {
+      await FavoriteService.removeFavorite(anime.id);
+    } else {
+      await FavoriteService.addFavorite(anime);
     }
-  }
 
-  Future<void> _addToCart() async {
-    final cartItem = CartItem(
-      productId: widget.product.id,
-      productTitle: widget.product.title,
-      productPrice: widget.product.price,
-      productThumbnail: widget.product.thumbnail,
-      quantity: _quantity,
-      username: widget.username,
-      productCategory: widget.product.category,
-    );
-
-    await CartService.addToCart(cartItem);
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${widget.product.title} ditambahkan ke keranjang!',
-            style: GoogleFonts.poppins(fontSize: 13),
-          ),
-          backgroundColor: const Color(0xFF4CAF50),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          margin: const EdgeInsets.all(16),
-          duration: const Duration(seconds: 2),
+    if (!mounted) return;
+    setState(() => _isFavorite = !_isFavorite);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _isFavorite ? 'Ditambahkan ke favorit' : 'Dihapus dari favorit',
+          style: GoogleFonts.poppins(fontSize: 13),
         ),
-      );
-      Navigator.pop(context);
-    }
+        backgroundColor: _isFavorite
+            ? const Color(0xFF4CAF50)
+            : const Color(0xFFFF6B6B),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.all(16),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final product = widget.product;
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: Column(
-        children: [
-          Expanded(
-            child: CustomScrollView(
-              slivers: [
-                // Image header
-                SliverAppBar(
-                  expandedHeight: 320,
-                  pinned: true,
-                  backgroundColor: const Color(0xFFF5F5FA),
-                  leading: GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: Container(
-                      margin: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.08),
-                            blurRadius: 8,
+    return Scaffold(backgroundColor: Colors.white, body: _buildBody());
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: Color(0xFF6C63FF)),
+      );
+    }
+
+    if (_error != null || _anime == null) {
+      return SafeArea(
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.wifi_off_rounded, size: 64, color: Colors.grey[300]),
+              const SizedBox(height: 16),
+              Text(
+                'Gagal memuat detail anime',
+                style: GoogleFonts.poppins(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.grey[600],
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _loadDetail,
+                child: Text(
+                  'Coba lagi',
+                  style: GoogleFonts.poppins(
+                    color: const Color(0xFF6C63FF),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final anime = _anime!;
+    return Column(
+      children: [
+        Expanded(
+          child: CustomScrollView(
+            slivers: [
+              SliverAppBar(
+                expandedHeight: 280,
+                pinned: true,
+                backgroundColor: const Color(0xFFF5F5FA),
+                leading: GestureDetector(
+                  onTap: () => Navigator.pop(context),
+                  child: Container(
+                    margin: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.08),
+                          blurRadius: 8,
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.arrow_back_rounded,
+                      color: Color(0xFF2D2D3A),
+                    ),
+                  ),
+                ),
+                flexibleSpace: FlexibleSpaceBar(
+                  background: anime.coverOrPoster.isEmpty
+                      ? Container(
+                          color: const Color(0xFFF5F5FA),
+                          child: Icon(
+                            Icons.image_not_supported_outlined,
+                            size: 74,
+                            color: Colors.grey[300],
+                          ),
+                        )
+                      : Image.network(
+                          anime.coverOrPoster,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            color: const Color(0xFFF5F5FA),
+                            child: Icon(
+                              Icons.image_not_supported_outlined,
+                              size: 74,
+                              color: Colors.grey[300],
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              anime.title,
+                              style: GoogleFonts.poppins(
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                                color: const Color(0xFF2D2D3A),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          _ratingBadge(anime.rating),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _infoChip(
+                            Icons.verified_user_outlined,
+                            'Umur: ${anime.ageRating}',
+                          ),
+                          _infoChip(
+                            Icons.video_library_outlined,
+                            'Episode: ${anime.episodeText}',
                           ),
                         ],
                       ),
-                      child: const Icon(Icons.arrow_back_rounded, color: Color(0xFF2D2D3A)),
-                    ),
+                      const SizedBox(height: 22),
+                      Text(
+                        'Sinopsis',
+                        style: GoogleFonts.poppins(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF2D2D3A),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        anime.synopsis,
+                        style: GoogleFonts.poppins(
+                          fontSize: 13,
+                          color: Colors.grey[700],
+                          height: 1.6,
+                        ),
+                      ),
+                    ],
                   ),
-                  flexibleSpace: FlexibleSpaceBar(
-                    background: Container(
-                      color: const Color(0xFFF5F5FA),
-                      child: PageView.builder(
-                        itemCount: product.images.length,
-                        onPageChanged: (i) => setState(() => _currentImageIndex = i),
-                        itemBuilder: (_, i) => Padding(
-                          padding: const EdgeInsets.all(40),
-                          child: Image.network(
-                            product.images[i],
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported, size: 80, color: Colors.grey),
-                          ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.06),
+                blurRadius: 20,
+                offset: const Offset(0, -5),
+              ),
+            ],
+          ),
+          child: SafeArea(
+            child: Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 50,
+                    child: ElevatedButton.icon(
+                      onPressed: () {},
+                      icon: const Icon(Icons.play_arrow_rounded, size: 22),
+                      label: Text(
+                        'Nonton',
+                        style: GoogleFonts.poppins(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF6C63FF),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
                     ),
                   ),
                 ),
-
-                // Product details
-                SliverToBoxAdapter(
-                  child: Container(
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                const SizedBox(width: 12),
+                SizedBox(
+                  height: 50,
+                  child: ElevatedButton.icon(
+                    onPressed: _toggleFavorite,
+                    icon: Icon(
+                      _isFavorite
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      size: 20,
                     ),
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Image indicators
-                        if (product.images.length > 1)
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: List.generate(
-                              product.images.length,
-                              (i) => Container(
-                                width: _currentImageIndex == i ? 24 : 8,
-                                height: 8,
-                                margin: const EdgeInsets.symmetric(horizontal: 3),
-                                decoration: BoxDecoration(
-                                  color: _currentImageIndex == i ? const Color(0xFF6C63FF) : Colors.grey[300],
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (product.images.length > 1) const SizedBox(height: 20),
-
-                        // Category & Rating
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF6C63FF).withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                product.category.toUpperCase(),
-                                style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w600, color: const Color(0xFF6C63FF)),
-                              ),
-                            ),
-                            const Spacer(),
-                            Icon(Icons.star_rounded, color: Colors.amber[600], size: 18),
-                            const SizedBox(width: 4),
-                            Text(product.rating.toStringAsFixed(1), style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Title
-                        Text(product.title, style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold, color: const Color(0xFF2D2D3A))),
-                        const SizedBox(height: 8),
-
-                        // Brand
-                        Text('Brand: ${product.brand}', style: GoogleFonts.poppins(fontSize: 13, color: Colors.grey[500])),
-                        const SizedBox(height: 14),
-
-                        // Price
-                        Row(
-                          children: [
-                            Text('\$${product.discountedPrice.toStringAsFixed(2)}', style: GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.bold, color: const Color(0xFF6C63FF))),
-                            const SizedBox(width: 10),
-                            Text('\$${product.price.toStringAsFixed(2)}', style: GoogleFonts.poppins(fontSize: 15, color: Colors.grey[400], decoration: TextDecoration.lineThrough)),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(color: const Color(0xFFFF6B6B).withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
-                              child: Text('-${product.discountPercentage.toStringAsFixed(0)}%', style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w600, color: const Color(0xFFFF6B6B))),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-
-                        // Description
-                        Text('Deskripsi', style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w600, color: const Color(0xFF2D2D3A))),
-                        const SizedBox(height: 8),
-                        Text(product.description, style: GoogleFonts.poppins(fontSize: 13, color: Colors.grey[600], height: 1.6)),
-                        const SizedBox(height: 20),
-
-                        // Info chips
-                        Wrap(
-                          spacing: 8, runSpacing: 8,
-                          children: [
-                            _infoChip(Icons.inventory_2_outlined, 'Stok: ${product.stock}'),
-                            _infoChip(Icons.local_shipping_outlined, product.shippingInformation),
-                            _infoChip(Icons.verified_user_outlined, product.warrantyInformation),
-                            _infoChip(Icons.assignment_return_outlined, product.returnPolicy),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-                      ],
+                    label: Text(
+                      _isFavorite ? 'Favorit' : 'Tambah',
+                      style: GoogleFonts.poppins(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _isFavorite
+                          ? const Color(0xFFFF6B6B)
+                          : const Color(0xFFF5F5FA),
+                      foregroundColor: _isFavorite
+                          ? Colors.white
+                          : const Color(0xFF2D2D3A),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
           ),
+        ),
+      ],
+    );
+  }
 
-          // Bottom bar with qty and add to cart
-          Container(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 20, offset: const Offset(0, -5))],
-            ),
-            child: SafeArea(
-              child: Row(
-                children: [
-                  // Quantity selector
-                  Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF5F5FA),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      children: [
-                        _qtyButton(Icons.remove, _decrementQty, _quantity > 1),
-                        SizedBox(
-                          width: 40,
-                          child: Text('$_quantity', textAlign: TextAlign.center, style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600)),
-                        ),
-                        _qtyButton(Icons.add, _incrementQty, _quantity < product.stock),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-
-                  // Add to Cart button
-                  Expanded(
-                    child: SizedBox(
-                      height: 50,
-                      child: ElevatedButton.icon(
-                        onPressed: _addToCart,
-                        icon: const Icon(Icons.shopping_cart_outlined, size: 20),
-                        label: Text('Add to Cart', style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w600)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF6C63FF),
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+  Widget _ratingBadge(String rating) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.amber.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.star_rounded, color: Colors.amber[700], size: 17),
+          const SizedBox(width: 4),
+          Text(
+            rating,
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: const Color(0xFF2D2D3A),
             ),
           ),
         ],
@@ -272,29 +342,26 @@ class _DetailScreenState extends State<DetailScreen> {
     );
   }
 
-  Widget _qtyButton(IconData icon, VoidCallback onTap, bool enabled) {
-    return GestureDetector(
-      onTap: enabled ? onTap : null,
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        child: Icon(icon, size: 18, color: enabled ? const Color(0xFF2D2D3A) : Colors.grey[300]),
-      ),
-    );
-  }
-
   Widget _infoChip(IconData icon, String text) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: const Color(0xFFF5F5FA),
+        color: const Color(0xFF6C63FF).withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: Colors.grey[600]),
+          Icon(icon, size: 15, color: const Color(0xFF6C63FF)),
           const SizedBox(width: 6),
-          Flexible(child: Text(text, style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey[600]), overflow: TextOverflow.ellipsis)),
+          Text(
+            text,
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFF6C63FF),
+            ),
+          ),
         ],
       ),
     );
